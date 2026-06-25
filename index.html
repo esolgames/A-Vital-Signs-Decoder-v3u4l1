@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Vital Signs Decoder</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: #0f172a; /* slate-900 */
+            color: #f8fafc;
+            touch-action: manipulation;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        .font-metric {
+            font-family: 'Space Mono', monospace;
+        }
+
+        /* Dashboard Container */
+        .dashboard-frame {
+            background-color: #f8fafc; /* slate-50 */
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            position: relative;
+            overflow: hidden;
+        }
+
+        /* --- Custom Range Sliders --- */
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+            margin: 10px 0;
+        }
+        input[type=range]:focus {
+            outline: none;
+        }
+        /* WebKit/Blink (Chrome, Safari, Edge, etc) */
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 8px;
+            cursor: pointer;
+            background: #cbd5e1; /* slate-300 */
+            border-radius: 4px;
+            border: 1px solid #94a3b8;
+            transition: background 0.2s;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            height: 28px;
+            width: 28px;
+            border-radius: 50%;
+            background: #0284c7; /* sky-600 */
+            cursor: pointer;
+            -webkit-appearance: none;
+            margin-top: -11px; /* Align to track */
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3), inset 0 2px 4px rgba(255,255,255,0.4);
+            border: 2px solid #0369a1;
+            transition: transform 0.1s, background 0.2s;
+        }
+        input[type=range]:active::-webkit-slider-thumb {
+            transform: scale(1.1);
+            background: #0ea5e9; /* sky-500 */
+        }
+        /* Firefox */
+        input[type=range]::-moz-range-track {
+            width: 100%;
+            height: 8px;
+            cursor: pointer;
+            background: #cbd5e1;
+            border-radius: 4px;
+            border: 1px solid #94a3b8;
+        }
+        input[type=range]::-moz-range-thumb {
+            height: 28px;
+            width: 28px;
+            border-radius: 50%;
+            background: #0284c7;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3), inset 0 2px 4px rgba(255,255,255,0.4);
+            border: 2px solid #0369a1;
+        }
+
+        /* --- UI Animations --- */
+        
+        /* Audio Equalizer */
+        .eq-bar {
+            width: 6px;
+            background-color: #0ea5e9; /* sky-500 */
+            border-radius: 3px;
+            transform-origin: bottom;
+            transform: scaleY(0.1);
+            transition: transform 0.1s ease;
+        }
+        @keyframes eq-play {
+            0% { transform: scaleY(0.1); }
+            50% { transform: scaleY(1); }
+            100% { transform: scaleY(0.1); }
+        }
+        .is-playing .eq-bar { animation: eq-play 0.5s infinite; }
+        .is-playing .eq-bar:nth-child(1) { animation-duration: 0.4s; }
+        .is-playing .eq-bar:nth-child(2) { animation-duration: 0.7s; animation-delay: 0.1s; }
+        .is-playing .eq-bar:nth-child(3) { animation-duration: 0.5s; animation-delay: 0.2s; }
+        .is-playing .eq-bar:nth-child(4) { animation-duration: 0.6s; animation-delay: 0.1s; }
+        .is-playing .eq-bar:nth-child(5) { animation-duration: 0.45s; animation-delay: 0.3s; }
+
+        /* Error Shake */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-8px); }
+            40% { transform: translateX(8px); }
+            60% { transform: translateX(-8px); }
+            80% { transform: translateX(8px); }
+        }
+        .shake-error {
+            animation: shake 0.4s ease-in-out;
+            border-color: #ef4444 !important; /* red-500 */
+            box-shadow: 0 0 15px rgba(239, 68, 68, 0.4);
+        }
+
+        /* Success Pulse & Glow */
+        @keyframes success-glow {
+            0% { box-shadow: inset 0 0 0 rgba(16, 185, 129, 0); border-color: #cbd5e1; }
+            50% { box-shadow: inset 0 0 20px rgba(16, 185, 129, 0.5); border-color: #10b981; }
+            100% { box-shadow: inset 0 0 0 rgba(16, 185, 129, 0); border-color: #cbd5e1; }
+        }
+        .animate-success {
+            animation: success-glow 1s ease-out;
+            background-color: #f0fdf4; /* emerald-50 */
+        }
+
+        /* Banner Drop */
+        @keyframes banner-drop {
+            0% { transform: translateY(-150%); opacity: 0; }
+            10% { transform: translateY(0); opacity: 1; }
+            90% { transform: translateY(0); opacity: 1; }
+            100% { transform: translateY(-150%); opacity: 0; }
+        }
+        .success-banner {
+            position: absolute;
+            top: 1rem;
+            left: 50%;
+            transform: translateX(-50%) translateY(-150%);
+            z-index: 50;
+            opacity: 0;
+            width: 90%;
+            pointer-events: none;
+        }
+        .success-banner.show {
+            animation: banner-drop 2.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        /* Play Button Pulse */
+        @keyframes pulse-ring {
+            0% { box-shadow: 0 0 0 0 rgba(14, 165, 233, 0.6); }
+            70% { box-shadow: 0 0 0 15px rgba(14, 165, 233, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(14, 165, 233, 0); }
+        }
+        .btn-play-hint {
+            animation: pulse-ring 1.5s infinite;
+        }
+
+    </style>
+</head>
+<body class="flex items-center justify-center p-0 sm:p-4 bg-slate-900">
+
+    <div class="dashboard-frame w-full h-full sm:h-[90vh] sm:max-w-md sm:rounded-[2.5rem] sm:border-[8px] sm:border-slate-800 flex flex-col text-slate-800 relative">
+        
+        <!-- Header -->
+        <header class="bg-white border-b border-slate-200 px-5 py-4 flex justify-between items-center shrink-0 z-20 shadow-sm relative">
+            <div class="flex items-center gap-3 text-sky-600">
+                <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
+                <h1 class="font-bold text-xl tracking-tight leading-none">Vital Signs Decoder</h1>
+            </div>
+            <div class="bg-slate-100 text-slate-500 font-metric font-bold text-xs px-3 py-1.5 rounded border border-slate-200" id="progress-tracker">
+                PT 1/4
+            </div>
+        </header>
+
+        <!-- Success Banner Overlay -->
+        <div id="success-banner" class="success-banner bg-emerald-500 text-white rounded-xl shadow-lg border-2 border-emerald-400 p-4 flex items-center gap-3">
+            <div class="bg-white text-emerald-500 rounded-full w-8 h-8 flex items-center justify-center shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
+            </div>
+            <div>
+                <h3 class="font-bold text-sm tracking-wide uppercase">Metrics Documented</h3>
+                <p class="text-emerald-100 text-xs">Patient chart updated successfully.</p>
+            </div>
+        </div>
+
+        <!-- Audio Player Section -->
+        <section class="bg-white p-6 border-b border-slate-200 shrink-0 flex flex-col items-center gap-4 relative z-10">
+            <p class="text-xs font-bold text-slate-400 uppercase tracking-widest text-center">Consultation Audio</p>
+            
+            <div class="flex items-center gap-4 w-full max-w-[280px] bg-slate-50 border border-slate-200 rounded-2xl p-3 shadow-inner">
+                <button id="btn-play" class="w-14 h-14 bg-sky-500 hover:bg-sky-400 text-white rounded-full flex items-center justify-center shadow-md transition-all active:scale-95 shrink-0 btn-play-hint">
+                    <svg class="w-6 h-6 ml-1" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd"></path></svg>
+                </button>
+
+                <div class="flex-1 flex justify-center items-center gap-1 h-8 px-2" id="audio-eq">
+                    <div class="eq-bar bg-slate-300"></div><div class="eq-bar bg-slate-300"></div><div class="eq-bar bg-slate-300"></div><div class="eq-bar bg-slate-300"></div><div class="eq-bar bg-slate-300"></div>
+                </div>
+                
+                <div class="w-12 h-12 bg-slate-200 rounded-full border-2 border-white shadow-sm flex items-center justify-center text-xl shrink-0 overflow-hidden" id="patient-avatar">
+                    👨🏼‍💼
+                </div>
+            </div>
+            
+            <!-- Transcript Hint (Reveals if they struggle) -->
+            <p id="transcript-hint" class="text-sm font-medium text-slate-600 text-center italic mt-2 opacity-0 transition-opacity min-h-[40px]">
+                "Audio transcript..."
+            </p>
+        </section>
+
+        <!-- Interactive Metrics Dashboard -->
+        <main class="flex-1 flex flex-col p-6 gap-6 overflow-y-auto bg-slate-50 relative z-0" id="metrics-panel">
+            
+            <!-- Weight Slider -->
+            <div class="bg-white rounded-2xl p-5 border-2 border-slate-200 shadow-sm flex flex-col gap-4 transition-colors">
+                <div class="flex justify-between items-center">
+                    <span class="font-bold text-slate-700 flex items-center gap-2">
+                        <svg class="w-5 h-5 text-sky-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 6l3 1m0 0l-3 9a5.002 5.002 0 006.001 0M6 7l3 9M6 7l6-2m6 2l3-1m-3 1l-3 9a5.002 5.002 0 006.001 0M18 7l3 9m-3-9l-6-2m0-2v2m0 16V5m0 16H9m3 0h3"></path></svg>
+                        Weight Variance
+                    </span>
+                    <span id="val-weight" class="font-metric font-bold text-xl text-sky-600 bg-sky-50 px-3 py-1 rounded-md border border-sky-100 min-w-[90px] text-right">
+                        0 lbs
+                    </span>
+                </div>
+                
+                <div class="w-full relative px-2">
+                    <input type="range" id="slider-weight" min="-30" max="30" step="5" value="0">
+                    <div class="flex justify-between text-[10px] font-bold text-slate-400 font-metric mt-1 px-1">
+                        <span>-30</span>
+                        <span>0</span>
+                        <span>+30</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Blood Pressure Slider -->
+            <div class="bg-white rounded-2xl p-5 border-2 border-slate-200 shadow-sm flex flex-col gap-4 transition-colors">
+                <div class="flex justify-between items-center">
+                    <span class="font-bold text-slate-700 flex items-center gap-2">
+                        <svg class="w-5 h-5 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"></path></svg>
+                        Blood Pressure
+                    </span>
+                    <span id="val-bp" class="font-metric font-bold text-lg text-slate-600 bg-slate-100 px-3 py-1 rounded-md border border-slate-200 min-w-[90px] text-center">
+                        NORMAL
+                    </span>
+                </div>
+                
+                <div class="w-full relative px-2">
+                    <input type="range" id="slider-bp" min="0" max="2" step="1" value="1">
+                    <div class="flex justify-between text-[10px] font-bold text-slate-400 uppercase mt-1 px-1">
+                        <span>Low</span>
+                        <span>Normal</span>
+                        <span>High</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Submit Button -->
+            <div class="mt-auto pt-4 pb-safe">
+                <button id="btn-submit" class="w-full bg-slate-800 hover:bg-slate-700 text-white font-bold text-lg py-4 rounded-xl shadow-[0_6px_0_#334155] transition-all active:translate-y-1 active:shadow-none uppercase tracking-widest flex items-center justify-center gap-2">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"></path></svg>
+                    Lock Metrics
+                </button>
+            </div>
+            
+        </main>
+
+        <!-- Start Overlay -->
+        <div id="start-overlay" class="absolute inset-0 bg-slate-900/90 z-50 flex flex-col items-center justify-center p-6 backdrop-blur-sm">
+            <div class="w-24 h-24 bg-white text-sky-500 rounded-full flex items-center justify-center text-5xl mb-6 shadow-[0_0_30px_rgba(255,255,255,0.2)]">
+                🩺
+            </div>
+            <h2 class="text-3xl font-bold text-white mb-2 text-center">Vital Signs Decoder</h2>
+            <p class="text-slate-300 mb-8 text-center text-sm leading-relaxed max-w-xs">Listen to the patient consultation audio. Extract the exact weight change and blood pressure status, then lock the metrics into the digital dashboard.</p>
+            <button id="btn-start-game" class="w-full max-w-xs bg-sky-500 hover:bg-sky-400 text-white font-bold py-4 rounded-xl shadow-[0_6px_0_#0284c7] text-lg active:translate-y-1 active:shadow-none transition-all uppercase tracking-widest">
+                Start Shift
+            </button>
+        </div>
+
+        <!-- End Overlay -->
+        <div id="end-overlay" class="absolute inset-0 bg-slate-900/90 z-50 hidden flex-col items-center justify-center p-6 backdrop-blur-sm">
+            <div class="text-7xl mb-4 drop-shadow-[0_0_20px_rgba(16,185,129,0.5)]">📋</div>
+            <h2 class="text-3xl font-bold text-white mb-2 text-center">Charts Complete!</h2>
+            <p class="text-slate-400 mb-8 text-center text-sm font-medium">You successfully intercepted and documented all patient vital signs.</p>
+            <button onclick="location.reload()" class="w-full max-w-xs bg-emerald-500 hover:bg-emerald-400 text-white font-bold py-4 rounded-xl shadow-[0_6px_0_#047857] text-lg active:translate-y-1 active:shadow-none transition-all uppercase tracking-widest">
+                Next Rotation
+            </button>
+        </div>
+
+    </div>
+
+    <script>
+        // --- GAME DATA ---
+        // Based on the workbook reading/listening passages
+        const patientsData = [
+            {
+                name: "Stanley",
+                emoji: "👨🏼‍💼",
+                audioText: "Stanley's health has always been good, but he has been really tired lately. The doctor looks at his chart. He sees a couple of problems. He has gained 20 pounds. Another problem is his blood pressure. The doctor tells him he needs regular exercise and to change his diet to lower his blood pressure.",
+                transcript: "...He has gained 20 pounds. Another problem is his blood pressure...",
+                targetWeight: 20,
+                targetBP: 2 // 0=Low, 1=Normal, 2=High
+            },
+            {
+                name: "Alex",
+                emoji: "👨🏻‍💻",
+                audioText: "My husband Alex is an office assistant. He always takes the elevator. He usually eats pizza or a hamburger and fries. He doesn't exercise very much. He is worried because his blood pressure is high, and he has gained 15 pounds.",
+                transcript: "...his blood pressure is high, and he has gained 15 pounds.",
+                targetWeight: 15,
+                targetBP: 2
+            },
+            {
+                name: "Lisa",
+                emoji: "👩🏽‍🏫",
+                audioText: "Lisa has been exercising regularly and eating healthy foods like fish and vegetables. She lost 10 pounds since her last visit. Her blood pressure is perfectly normal today.",
+                transcript: "...She lost 10 pounds... Her blood pressure is perfectly normal...",
+                targetWeight: -10,
+                targetBP: 1
+            },
+            {
+                name: "John",
+                emoji: "👴🏼",
+                audioText: "John hasn't been sleeping well and complains of dizziness. His weight hasn't changed at all this month, but his blood pressure is completely low. He needs to take his medication.",
+                transcript: "...His weight hasn't changed... his blood pressure is completely low.",
+                targetWeight: 0,
+                targetBP: 0
+            }
+        ];
+
+        let currentIndex = 0;
+        let isAnimating = false;
+        let attempts = 0;
+        let audioPlayed = false;
+
+        // DOM Elements
+        const startOverlay = document.getElementById('start-overlay');
+        const endOverlay = document.getElementById('end-overlay');
+        const btnStartGame = document.getElementById('btn-start-game');
+        
+        const progressTracker = document.getElementById('progress-tracker');
+        const btnPlay = document.getElementById('btn-play');
+        const audioEq = document.getElementById('audio-eq');
+        const eqBars = document.querySelectorAll('.eq-bar');
+        const patientAvatar = document.getElementById('patient-avatar');
+        const transcriptHint = document.getElementById('transcript-hint');
+        
+        const metricsPanel = document.getElementById('metrics-panel');
+        const sliderWeight = document.getElementById('slider-weight');
+        const valWeight = document.getElementById('val-weight');
+        const sliderBP = document.getElementById('slider-bp');
+        const valBP = document.getElementById('val-bp');
+        const btnSubmit = document.getElementById('btn-submit');
+        const successBanner = document.getElementById('success-banner');
+
+        // Audio System
+        let audioCtx = null;
+        const synth = window.speechSynthesis;
+        let narratorVoice = null;
+
+        function initAudio() {
+            if (!audioCtx) {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContext();
+            }
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        }
+
+        // --- Sound Effects Synthesis ---
+        function playClickSound() {
+            initAudio();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(800, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(1200, audioCtx.currentTime + 0.05);
+            
+            gain.gain.setValueAtTime(0, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.2, audioCtx.currentTime + 0.01);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.05);
+            
+            osc.start(audioCtx.currentTime);
+            osc.stop(audioCtx.currentTime + 0.05);
+        }
+
+        function playLockSound() {
+            initAudio();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(400, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.15);
+            
+            gain.gain.setValueAtTime(0, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.5, audioCtx.currentTime + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.15);
+            
+            osc.start(audioCtx.currentTime);
+            osc.stop(audioCtx.currentTime + 0.15);
+        }
+
+        function playErrorSound() {
+            initAudio();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(150, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(90, audioCtx.currentTime + 0.2);
+            
+            gain.gain.setValueAtTime(0, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.3, audioCtx.currentTime + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.2);
+            
+            osc.start(audioCtx.currentTime);
+            osc.stop(audioCtx.currentTime + 0.2);
+        }
+
+        function playSuccessChime() {
+            initAudio();
+            const notes = [523.25, 659.25, 1046.50]; // C5, E5, C6
+            notes.forEach((freq, i) => {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.type = 'triangle';
+                osc.frequency.value = freq;
+                
+                const startTime = audioCtx.currentTime + (i * 0.15);
+                gain.gain.setValueAtTime(0, startTime);
+                gain.gain.linearRampToValueAtTime(0.3, startTime + 0.02);
+                gain.gain.exponentialRampToValueAtTime(0.01, startTime + 0.4);
+                
+                osc.start(startTime);
+                osc.stop(startTime + 0.4);
+            });
+        }
+
+        // --- Core Logic ---
+
+        function initGame() {
+            // Setup Voice
+            const populateVoices = () => {
+                const voices = synth.getVoices();
+                // Try to find an authoritative or neutral English voice
+                narratorVoice = voices.find(v => v.lang.startsWith('en-US') && v.name.includes('Google')) || voices.find(v => v.lang.startsWith('en'));
+            };
+            populateVoices();
+            if (speechSynthesis.onvoiceschanged !== undefined) speechSynthesis.onvoiceschanged = populateVoices;
+
+            // Start Btn
+            btnStartGame.addEventListener('click', () => {
+                initAudio();
+                startOverlay.classList.add('hidden');
+                loadPatient(currentIndex);
+            });
+
+            // Sliders Interaction
+            sliderWeight.addEventListener('input', updateWeightDisplay);
+            sliderBP.addEventListener('input', updateBPDisplay);
+            
+            // Audio Play
+            btnPlay.addEventListener('click', playAudioRecord);
+            
+            // Submit
+            btnSubmit.addEventListener('click', validateMetrics);
+        }
+
+        function loadPatient(index) {
+            if (index >= patientsData.length) {
+                showEndScreen();
+                return;
+            }
+
+            const data = patientsData[index];
+            isAnimating = false;
+            attempts = 0;
+            audioPlayed = false;
+
+            // UI Reset
+            progressTracker.innerText = `PT ${index + 1}/${patientsData.length}`;
+            patientAvatar.innerText = data.emoji;
+            transcriptHint.innerText = `"${data.transcript}"`;
+            transcriptHint.style.opacity = '0';
+            
+            // Reset Sliders to default (0 and Normal) to prevent accidentally having correct answers on load
+            sliderWeight.value = 0;
+            updateWeightDisplay();
+            sliderBP.value = 1;
+            updateBPDisplay();
+
+            // Highlight play button to encourage listening
+            btnPlay.classList.add('btn-play-hint');
+            btnSubmit.classList.replace('bg-slate-800', 'bg-slate-400');
+            btnSubmit.classList.replace('shadow-[0_6px_0_#334155]', 'shadow-none');
+            
+            // Remove any leftover success highlights
+            metricsPanel.classList.remove('animate-success');
+        }
+
+        function updateWeightDisplay() {
+            if (!isAnimating) playClickSound();
+            const val = parseInt(sliderWeight.value);
+            let displayStr = `${val} lbs`;
+            
+            if (val > 0) {
+                displayStr = `+${val} lbs`;
+                valWeight.className = 'font-metric font-bold text-xl text-rose-600 bg-rose-50 px-3 py-1 rounded-md border border-rose-100 min-w-[90px] text-right';
+            } else if (val < 0) {
+                valWeight.className = 'font-metric font-bold text-xl text-emerald-600 bg-emerald-50 px-3 py-1 rounded-md border border-emerald-100 min-w-[90px] text-right';
+            } else {
+                displayStr = `0 lbs`;
+                valWeight.className = 'font-metric font-bold text-xl text-sky-600 bg-sky-50 px-3 py-1 rounded-md border border-sky-100 min-w-[90px] text-right';
+            }
+            valWeight.innerText = displayStr;
+        }
+
+        function updateBPDisplay() {
+            if (!isAnimating) playClickSound();
+            const val = parseInt(sliderBP.value);
+            let displayStr = "NORMAL";
+            
+            if (val === 0) {
+                displayStr = "LOW";
+                valBP.className = 'font-metric font-bold text-lg text-sky-600 bg-sky-50 px-3 py-1 rounded-md border border-sky-200 min-w-[90px] text-center';
+            } else if (val === 2) {
+                displayStr = "HIGH";
+                valBP.className = 'font-metric font-bold text-lg text-rose-600 bg-rose-50 px-3 py-1 rounded-md border border-rose-200 min-w-[90px] text-center';
+            } else {
+                valBP.className = 'font-metric font-bold text-lg text-slate-600 bg-slate-100 px-3 py-1 rounded-md border border-slate-200 min-w-[90px] text-center';
+            }
+            valBP.innerText = displayStr;
+        }
+
+        function playAudioRecord() {
+            if (synth.speaking) synth.cancel();
+            initAudio(); // iOS requirement
+            
+            audioPlayed = true;
+            btnPlay.classList.remove('btn-play-hint');
+            btnSubmit.classList.replace('bg-slate-400', 'bg-slate-800');
+            btnSubmit.classList.add('shadow-[0_6px_0_#334155]');
+
+            const data = patientsData[currentIndex];
+            const utterance = new SpeechSynthesisUtterance(data.audioText);
+            if (narratorVoice) utterance.voice = narratorVoice;
+            utterance.rate = 0.95;
+
+            utterance.onstart = () => {
+                audioEq.classList.add('is-playing');
+                eqBars.forEach(bar => bar.classList.replace('bg-slate-300', 'bg-sky-500'));
+            };
+
+            utterance.onend = () => {
+                audioEq.classList.remove('is-playing');
+                eqBars.forEach(bar => bar.classList.replace('bg-sky-500', 'bg-slate-300'));
+            };
+
+            synth.speak(utterance);
+        }
+
+        function validateMetrics() {
+            if (isAnimating) return;
+            // Force user to listen to audio first
+            if (!audioPlayed) {
+                btnPlay.classList.add('btn-play-hint');
+                playErrorSound();
+                return;
+            }
+
+            initAudio();
+            const data = patientsData[currentIndex];
+            const currentWeight = parseInt(sliderWeight.value);
+            const currentBP = parseInt(sliderBP.value);
+
+            if (currentWeight === data.targetWeight && currentBP === data.targetBP) {
+                handleSuccess();
+            } else {
+                handleError();
+            }
+        }
+
+        function handleSuccess() {
+            isAnimating = true;
+            playLockSound();
+            
+            setTimeout(() => {
+                playSuccessChime();
+                metricsPanel.classList.add('animate-success');
+                
+                // Show banner
+                successBanner.classList.add('show');
+                
+                setTimeout(() => {
+                    successBanner.classList.remove('show');
+                    currentIndex++;
+                    loadPatient(currentIndex);
+                }, 2500); // Wait for banner to drop in and slide back out
+
+            }, 200);
+        }
+
+        function handleError() {
+            attempts++;
+            playErrorSound();
+            
+            const panels = metricsPanel.querySelectorAll('.bg-white');
+            panels.forEach(p => {
+                p.classList.add('shake-error');
+                setTimeout(() => p.classList.remove('shake-error'), 400);
+            });
+
+            // Show hint text after 2 failed attempts
+            if (attempts >= 2) {
+                transcriptHint.style.opacity = '1';
+            }
+        }
+
+        function showEndScreen() {
+            endOverlay.classList.remove('hidden');
+            endOverlay.classList.add('flex');
+            
+            initAudio();
+            const notes = [261.63, 329.63, 392.00, 523.25]; // C Major
+            notes.forEach((freq, i) => {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.type = 'triangle';
+                osc.frequency.value = freq;
+                const startTime = audioCtx.currentTime + (i * 0.1);
+                gain.gain.setValueAtTime(0, startTime);
+                gain.gain.linearRampToValueAtTime(0.3, startTime + 0.05);
+                gain.gain.exponentialRampToValueAtTime(0.01, startTime + 0.6);
+                osc.start(startTime);
+                osc.stop(startTime + 0.6);
+            });
+        }
+
+        // Boot
+        window.onload = initGame;
+
+    </script>
+</body>
+</html>
